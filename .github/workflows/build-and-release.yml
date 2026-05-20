@@ -36,7 +36,7 @@ jobs:
         run: npm ci
 
       - name: Build application
-        run: wails build -release -platform windows/amd64
+        run: wails build -platform windows/amd64
 
       - name: Compress executable (optional)
         run: |
