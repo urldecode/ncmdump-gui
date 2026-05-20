@@ -6,6 +6,11 @@ on:
       - 'v*'  # 当推送 v1.0.0, v2.0.0 等标签时触发
   workflow_dispatch:  # 允许手动触发
 
+# 设置权限
+permissions:
+  contents: write  # 允许创建 Release 和上传文件
+  packages: write  # 允许发布包
+
 jobs:
   build:
     name: Build for Windows
