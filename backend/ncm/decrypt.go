@@ -152,24 +152,40 @@ func (d *Decryptor) DecryptFile(inputPath, outputDir string, copyLyrics bool) (*
 
 	// 解析 JSON 元数据
 	var metadata map[string]interface{}
-	if err := json.Unmarshal([]byte(jsonStr), &metadata); err == nil {
-		result.Metadata = metadata
+	if err := json.Unmarshal([]byte(jsonStr), &metadata); err != nil {
+		result.ErrorMessage = "解析元数据失败: " + err.Error()
+		return result, err
+	}
+	result.Metadata = metadata
+
+	var audioMeta audioMetadata
+	if err := json.Unmarshal([]byte(jsonStr), &audioMeta); err != nil {
+		result.ErrorMessage = "解析音频标签失败: " + err.Error()
+		return result, err
 	}
 
 	// 获取音频格式
 	format := "mp3"
-	if m, ok := metadata["format"]; ok {
-		if f, ok := m.(string); ok && f != "" {
-			format = f
-		}
+	if audioMeta.Format != "" {
+		format = audioMeta.Format
 	}
 
 	// 跳过 CRC32 (4字节) 和保留字节 (5字节)
-	_, _ = inputFile.Seek(9, io.SeekCurrent)
+	if _, err := inputFile.Seek(9, io.SeekCurrent); err != nil {
+		result.ErrorMessage = "读取封面信息失败: " + err.Error()
+		return result, err
+	}
 	var coverLenBuf [4]byte
-	_, _ = io.ReadFull(inputFile, coverLenBuf[:])
+	if _, err := io.ReadFull(inputFile, coverLenBuf[:]); err != nil {
+		result.ErrorMessage = "读取封面长度失败: " + err.Error()
+		return result, err
+	}
 	coverLen := binary.LittleEndian.Uint32(coverLenBuf[:])
-	_, _ = inputFile.Seek(int64(coverLen), io.SeekCurrent)
+	cover := make([]byte, coverLen)
+	if _, err := io.ReadFull(inputFile, cover); err != nil {
+		result.ErrorMessage = "读取封面失败: " + err.Error()
+		return result, err
+	}
 
 	// 初始化 RC4 S盒
 	keyBox := initRC4KeyBox(realKey)
@@ -184,6 +200,13 @@ func (d *Decryptor) DecryptFile(inputPath, outputDir string, copyLyrics bool) (*
 		return result, err
 	}
 	defer outputFile.Close()
+
+	if format == "mp3" {
+		if err := writeID3v23(outputFile, audioMeta, cover); err != nil {
+			result.ErrorMessage = "写入 MP3 标签失败: " + err.Error()
+			return result, err
+		}
+	}
 
 	// 解密音频数据
 	buffer := make([]byte, d.bufferSize)
